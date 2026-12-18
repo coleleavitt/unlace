@@ -4650,6 +4650,64 @@ A binary with no strings is exit `0` with `count: 0` — an answer, not a failur
 An unreadable or unparseable binary, or an unknown `--section`, is exit `1` with
 the reason on stderr; a malformed command line is exit `2` with the usage block.
 
+### Computed strings: `--decoded`
+
+```bash
+unlace strings ./dropper --decoded                          # strings decoders write, values functions return
+unlace strings ./App --decoded --function 'Mod.Kind.serialized()' --json
+unlace strings ./App --decoded --max-steps 20000000         # bound a large image
+```
+
+The inventory reads the text an image holds. `--decoded` reports the text a
+program **computes**, by running its own p-code on a bounded emulator (the FLOSS
+idea, with no CPU emulator dependency): the bytes a decoding loop (XOR, add,
+subtract, rotate, table lookup) writes when its callers run it with the buffer,
+length and key they pass, and the strings functions return — a Swift `String`
+built from `MOVZ`/`MOVK` immediates, a C `char *` into a decoded buffer, a
+`(ptr, len)` pair. A function whose first argument selects the result (a Swift
+enum's tag, a C `switch`) is run once per value, so `serialized()` answers per
+case. Calls into the image are followed; calls to imports are answered by small
+models (`memcpy`, `memset`, `strlen`, `strcpy`, `malloc`, retain/release, Swift
+`String.uppercased()`/`lowercased()`) or return unknown values. Runs on x86,
+x86-64, AArch64, ARM and RISC-V images.
+
+```
+# 5 computed strings in ./emustr_x86_64 (2 returned, 3 decoded; 12 functions, 3 decoders, 18 runs, 21260 steps)
+returned	get_url@0x12d0	-	0x1088	image	c	http://c2.example.net/gate.php
+returned	get_key@0x1320	-	0x1095	heap	c	Software\\Microsoft\\Windows\\Run
+decoded	xor_decode@0x11c0	-	0x1088,0x1307	image	memory	http://c2.example.net/gate.php
+decoded	sub_1260@0x1260	-	0x1095,0x1341	heap	memory	Software\\Microsoft\\Windows\\Run
+decoded	unscramble@0x12a0	-	0x10a9,0x12bd	image	memory	cmd.exe /c whoami
+```
+
+Columns: kind (`returned` or `decoded`), the function (the one returning the
+string, or the decoder that wrote it), the first-argument values that produce it
+(`-` when it takes none; consecutive values as `a-b`), call sites (of the
+returning function; for a decoded string the call in each root function that led
+to the decoder), where the text lives (`register` for a small Swift string held in
+its two words, `image`, `stack` or `heap`), its representation (`swift`, `c`,
+`ptr-len`, `memory`) and the text.
+
+| Flag | Default | What |
+|---|---|---|
+| `--function NAME\|0xADDR` | all | Scan these functions only (repeatable): the fast path on a large image. Call sites elsewhere are not collected. |
+| `--max-steps N` | 50000000 | Instructions the whole scan may execute; the header says when it ran out. |
+| `--run-steps N` | 20000 | Instructions one run may execute. |
+| `--max-tag N` | 255 | The largest selector value tried. |
+| `--include-static` | off | Also report returned strings already in the image as they are (a function returning a literal). |
+
+`--min-length` (default 5) and `--filter` apply to the recovered text. A selector
+past an enum's last case is not known to be invalid: a Swift switch with a
+default arm answers the default's string for every larger value (shown as a
+range). Swift does not bound-check a jump table either; on AArch64 a value whose
+table jump lands in the middle of a case ends the enumeration, so its half-and-half
+register contents are not reported. Everything is bounded by instruction counts, never by time, so the output is
+deterministic.
+
+`--json`: `{binary, count, returned, decoded, functions, decoders: [{name,address,
+address_hex}], runs, steps, exhausted, strings: [{kind, text, function, args, roots,
+call_sites, location, storage, representation, static}]}`.
+
 ## `unlace crypto` — the crypto-constant inventory
 
 ```bash

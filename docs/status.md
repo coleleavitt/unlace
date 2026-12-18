@@ -99,6 +99,10 @@ Opt-in or unfinished. Each is off by default or marked above:
   and phase callbacks added from Rust ([docs/api.md](api.md)), and p-code rewrites loaded from a
   TOML file ([docs/cli.md](cli.md)). Both are outside the library's stability promise, and the
   rule-file format can change.
+- **Computed strings** (`unlace strings --decoded`): strings recovered by emulating p-code
+  (returned string values per selector argument, bytes decoding loops write). x86, x86-64,
+  AArch64, ARM and RISC-V; reported only, never fed into decompiled output
+  ([docs/cli.md](cli.md)).
 - **Source-language plane for Rust, Go and Swift**: a [PROPOSAL] in `docs/multilang.md`, not built.
 - **Ghidra front end**: 5 unchecked items in `docs/ghidra-integration.md`.
 - **Known failures** listed under Architectures.

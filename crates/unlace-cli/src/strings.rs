@@ -6,6 +6,8 @@
 //!                         [--section NAME] [--no-xrefs] [--stack]
 //!                         [--mode MODE] [--option N V].. [--isa auto|arm|thumb] [--slice ARCH] [--target T]
 //!                         [--sleighpath D]
+//!   unlace strings <binary> --decoded [--json] [--function NAME|0xADDR].. [--max-steps N]
+//!                         [--run-steps N] [--max-tag N] [--include-static]
 //! ```
 //!
 //! This is the CLI face of the analyzer tier's **existing** string detection: the
@@ -48,6 +50,10 @@
 //! `strings(1)`'s own rule over unlace's address set; `nul` restores the
 //! pass-faithful view, and every row says which ending it had.
 
+//! `--decoded` answers a different question, the strings the program computes
+//! rather than holds, by emulation (`decoded.rs`).
+
+mod decoded;
 mod filter;
 mod stack;
 
@@ -85,6 +91,9 @@ pub(crate) struct StringsArgs {
     sleighpath: Option<String>,
     isa: Option<unlace_console::engine::ArmIsa>,
     raw: crate::image::RawFlags,
+    /// `--decoded`: report the strings emulation recovers instead of the inventory.
+    decoded_on: bool,
+    decoded: decoded::DecodedArgs,
 }
 
 /// A row, ready to render: the recovered literal plus who reaches it.
@@ -132,6 +141,22 @@ pub(crate) fn query(args: &StringsArgs) -> Result<String, String> {
     let options =
         mode_options_for_binary(args.mode.as_deref(), &args.binary, args.options.clone())?;
     let _load = crate::loadtime::load_options(&options, args.slice.as_deref(), 1, false).enter();
+    if args.decoded_on {
+        // The static inventory at its widest, so a decoder that only copies a
+        // literal is told apart from one that computes a new string.
+        let all = stringinv::Query {
+            min_len: 4,
+            ascii: true,
+            utf8: true,
+            utf16: false,
+            section: None,
+            termination: Termination::Any,
+        };
+        return with_inventory(&bytes, &args.binary, &all, |file, inv| {
+            let texts = inv.strings.into_iter().map(|s| s.text).collect();
+            decoded::answer(args, options, file, texts)
+        });
+    }
     let query = stringinv::Query {
         min_len: args.min_length,
         ascii: args.ascii,
@@ -554,6 +579,13 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
     let mut target: Option<String> = None;
     let mut sleighpath: Option<String> = None;
     let mut isa = None;
+    let mut decoded_on = false;
+    let mut decoded = decoded::DecodedArgs::default();
+    let number = |argv: &[String], i: &mut usize, flag: &str| -> Result<u64, String> {
+        let v = take(argv, i, flag)?;
+        v.parse()
+            .map_err(|_| format!("{flag} wants a number, not {v:?}"))
+    };
 
     let mut i = 0;
     let mut raw = crate::image::RawFlags::default();
@@ -593,6 +625,12 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
                 };
             }
             "--no-xrefs" => no_xrefs = true,
+            "--decoded" => decoded_on = true,
+            "--function" => decoded.functions.push(take(argv, &mut i, "--function")?),
+            "--max-steps" => decoded.total_steps = Some(number(argv, &mut i, "--max-steps")?),
+            "--run-steps" => decoded.run_steps = Some(number(argv, &mut i, "--run-steps")?),
+            "--max-tag" => decoded.max_tag = Some(number(argv, &mut i, "--max-tag")?),
+            "--include-static" => decoded.include_static = true,
             "--stack" => stack = true,
             "--option" => options.push(crate::args::take_option(argv, &mut i)?),
             "--mode" => mode = Some(take(argv, &mut i, "--mode")?),
@@ -635,6 +673,20 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
             ));
         }
     };
+    let decoded_only = !decoded.functions.is_empty()
+        || decoded.total_steps.is_some()
+        || decoded.run_steps.is_some()
+        || decoded.max_tag.is_some()
+        || decoded.include_static;
+    if decoded_on && stack {
+        return Err("--decoded and --stack are separate reports; pick one".into());
+    }
+    if decoded_only && !decoded_on {
+        return Err(
+            "--function, --max-steps, --run-steps, --max-tag and --include-static need --decoded"
+                .into(),
+        );
+    }
     raw.check(target.as_deref())?;
     if raw.on && slice.is_some() {
         return Err("--slice does not apply to --raw-image input".into());
@@ -661,6 +713,8 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<StringsArgs, String> {
         sleighpath,
         isa,
         raw,
+        decoded_on,
+        decoded,
     })
 }
 
@@ -672,6 +726,9 @@ fn usage() {
          \x20                    [--mode auto|reliable|aggressive|fast] [--option N V].. \\\n\
          \x20                    [--isa auto|arm|thumb] [--slice ARCH] [--target T] [--sleighpath D] \\\n\
          \x20                   [--raw-image --target T --base VMA --entry VMA]\n\
+         \x20      unlace strings <binary> --decoded [--json] [--min-length N] [--filter REGEX] \\\n\
+         \x20                    [--function NAME|0xADDR].. [--max-steps N] [--run-steps N] \\\n\
+         \x20                    [--max-tag N] [--include-static]\n\
          \n\
          Lists the text the analyzer tier's own matcher finds, each with the\n\
          functions that reference it.  Defaults: ascii, minimum length 5,\n\
@@ -702,7 +759,16 @@ fn usage() {
          \n\
          --json emits {{binary,encoding,min_length,termination,count,strings:[{{address,\n\
          address_hex,text,length,byte_length,nul_terminated,encoding,section,xrefs_count,\n\
-         functions}}]}}; without it, one tab-separated row each."
+         functions}}]}}; without it, one tab-separated row each.\n\
+         \n\
+         --decoded emulates the program's p-code to recover strings it computes at\n\
+         run time: values functions return (run once per selector value, e.g. a\n\
+         Swift enum tag) and bytes decoding loops write, with each string's\n\
+         function, selector values, call sites and storage.  --function limits the\n\
+         scan to the named functions; --max-steps bounds the whole\n\
+         scan (default 50000000 instructions), --run-steps one run (20000),\n\
+         --max-tag the selector values tried (255).  Strings already in the image\n\
+         are left out unless --include-static."
     );
 }
 

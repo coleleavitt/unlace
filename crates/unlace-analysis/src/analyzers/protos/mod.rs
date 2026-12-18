@@ -44,6 +44,8 @@ mod libcnames;
 pub mod libcsigs;
 pub mod libctypes;
 pub mod libgcc;
+pub mod macroeval;
+pub mod macroslots;
 pub mod nameladder;
 pub mod sdkprotos;
 pub mod softfpsigs;

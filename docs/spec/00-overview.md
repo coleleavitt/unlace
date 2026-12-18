@@ -321,9 +321,14 @@ Four front-ends drive one engine assembly:
   beside the binary), a text request with none of the flags that change the engine's
   inputs or output shape runs in process instead, through the project's decompile cache:
   the key hashes the arguments, the contents of every file an `--assert` reads, the
-  effective project's directives, the binary's SHA-256 and the build identity, and only a
-  run with no failure is stored (`crates/unlace-cli/src/decompile.rs (run_in_process,
-  SingleRequest::cache_key)`; `docs/project.md`). `--no-cache` bypasses it.
+  binary's SHA-256 and the build identity, and only a run with no failure is stored. A row
+  also records what its session read (the target's call-graph closure and the function
+  inventory) and the digest of the `--project` directives relevant under that record. A
+  lookup reuses it only while that digest is unchanged, so an edit the function cannot
+  depend on keeps it (`crates/unlace-cli/src/decompile.rs (run_in_process,
+  SingleRequest::cache_key)`, `crates/unlace-cli/src/decompile/cachedeps.rs`;
+  `docs/project.md`, "What a cached function depends on"). `--no-cache` bypasses it;
+  `--verify-cache` decompiles again on a hit and fails if the two differ.
 - (unlace) **`unlace project analyze` / `unlace decomp_all` / `unlace functions`**
   (`crates/unlace-cli/src/decompile_all.rs (run, decompile_all)`) — the
   whole-binary, machine-readable surface. `project analyze` is the public entry:

@@ -139,6 +139,115 @@ fn a_library_decodes_its_entries() {
     };
     assert_eq!(f.args.len(), 2);
     assert_eq!(f.args[0].0.as_deref(), Some("p"));
+    assert_eq!(
+        til.types[2].ty.as_ref().map(|t| &t.kind),
+        Some(&Kind::Enum(
+            4,
+            false,
+            vec![
+                ("RED".to_string(), 0),
+                ("GREEN".to_string(), 1),
+                ("BLUE".to_string(), 2)
+            ]
+        ))
+    );
+    assert!(til.macros.is_empty());
+}
+
+/// A bit-mask enum lists groups: a group of one is a flag, a longer group's
+/// first entry is its mask, and its values restart from zero.
+#[test]
+fn a_bitmask_enum_keeps_its_values_not_its_masks() {
+    let mut mode = vec![0x2d];
+    mode.extend(dt(2));
+    mode.push(0x93);
+    mode.extend(dt(1));
+    mode.push(0x41);
+    mode.extend(dt(3));
+    mode.extend([0x46, 0x42, 0x42]);
+    let bytes = library(
+        0x31,
+        false,
+        &[],
+        &[entry("mode", 1, &mode, &["F_A", "F_MASK", "F_B", "F_C"])],
+    );
+    let til = Til::parse(&bytes).unwrap();
+    let Some(Kind::Enum(4, false, members)) = til.types[0].ty.as_ref().map(|t| &t.kind) else {
+        panic!("{:?}", til.types[0].ty)
+    };
+    let members: Vec<(&str, u64)> = members.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+    assert_eq!(members, [("F_A", 1), ("F_B", 2), ("F_C", 4)]);
+}
+
+fn macro_bucket(macros: &[(&str, u16, &[u8])], zip: bool) -> Vec<u8> {
+    let entries: Vec<Vec<u8>> = macros
+        .iter()
+        .map(|(name, flag, text)| {
+            let mut e = name.as_bytes().to_vec();
+            e.push(0);
+            e.extend(flag.to_le_bytes());
+            e.extend_from_slice(text);
+            e.push(0);
+            e
+        })
+        .collect();
+    bucket(&entries, zip)
+}
+
+/// The macro table follows the types when the header flags `TIL_MAC`; the
+/// macros a constant group names render as `M` lines with their values.
+#[test]
+fn object_like_macros_are_read_and_the_named_ones_render() {
+    for zip in [false, true] {
+        let mut bytes = library(0x31, zip, &symbols(0x30), &types());
+        bytes[10] |= 0x02;
+        bytes.extend(macro_bucket(
+            &[
+                ("OPEN_EXISTING", 0, b"3"),
+                ("STATUS_WAIT_0", 0, b"((NTSTATUS)0x00000000L)"),
+                ("WAIT_OBJECT_0", 0, b"((STATUS_WAIT_0 ) + 0 )"),
+                ("STD_OUTPUT_HANDLE", 0, b"((DWORD)-11)"),
+                ("NOT_A_GROUP_MEMBER", 0, b"7"),
+                ("MAX", 0x102, b"((\x80) > (\x81) ? (\x80) : (\x81))"),
+                ("ODD", 0, b"(\xa0)"),
+            ],
+            zip,
+        ));
+        let til = Til::parse(&bytes).unwrap();
+        let names: Vec<&str> = til.macros.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "OPEN_EXISTING",
+                "STATUS_WAIT_0",
+                "WAIT_OBJECT_0",
+                "STD_OUTPUT_HANDLE",
+                "NOT_A_GROUP_MEMBER"
+            ]
+        );
+        let text = to_typelib(&bytes, "windows x86_64", 8).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for want in [
+            "M OPEN_EXISTING *\t3",
+            "M WAIT_OBJECT_0 *\t0",
+            "M STD_OUTPUT_HANDLE *\t4294967285",
+        ] {
+            assert!(lines.contains(&want), "missing {want:?} in\n{text}");
+        }
+        assert!(!text.contains("NOT_A_GROUP_MEMBER"), "{text}");
+        assert!(!text.contains("M STATUS_WAIT_0"), "{text}");
+    }
+}
+
+/// A macro table that cannot be read leaves the rest of the library usable.
+#[test]
+fn a_broken_macro_table_is_no_macros() {
+    let mut bytes = library(0x31, false, &symbols(0x30), &types());
+    bytes[10] |= 0x02;
+    bytes.extend([5, 0, 0, 0, 9, 0, 0, 0, b'X']);
+    let til = Til::parse(&bytes).unwrap();
+    assert!(til.macros.is_empty());
+    assert_eq!(til.symbols.len(), 3);
 }
 
 #[test]
@@ -155,7 +264,10 @@ fn entries_render_as_library_lines() {
         " 0 x\tint",
         " 8 name\tchar *",
         "T u32 *\tunsigned int",
-        "T color *\tunsigned int",
+        "E color * 4 u",
+        " 0 RED",
+        " 1 GREEN",
+        " 2 BLUE",
         "S flags * 12 4",
         " 4 s\tshort",
         " 6 buf\tchar[6]",

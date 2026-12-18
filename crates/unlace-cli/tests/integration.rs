@@ -285,6 +285,8 @@ mod coldentry_source_boundary;
 
 #[path = "compact_switch_cli.rs"]
 mod compact_switch_cli;
+#[path = "decompile_cache_deps.rs"]
+mod decompile_cache_deps;
 #[path = "indirect_dispatch.rs"]
 mod indirect_dispatch;
 #[path = "project_analysis_tables.rs"]

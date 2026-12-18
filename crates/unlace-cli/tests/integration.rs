@@ -493,6 +493,9 @@ mod narrow_switch_labels;
 #[path = "narrow_zext_returns.rs"]
 mod narrow_zext_returns;
 
+#[path = "noreturn_feedback.rs"]
+mod noreturn_feedback;
+
 #[path = "noreturn_wrapper.rs"]
 mod noreturn_wrapper;
 

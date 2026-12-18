@@ -478,6 +478,9 @@ fn aggressive_carries_every_default_off_option() {
         // names; preset membership waits on a C++ corpus sweep.
         "dtorcall",
         "dwarflambda",
+        // `noreturnfeedback` re-runs the no-return propagation from library names;
+        // its preset membership waits on an oracle sweep.
+        "noreturnfeedback",
     ];
 
     let agg = mode_overrides("aggressive").unwrap();

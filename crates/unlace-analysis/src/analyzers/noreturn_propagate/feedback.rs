@@ -1,5 +1,5 @@
-//! (unlace) The no-return verdicts a library name brings, fed back into the
-//! propagation.
+//! (unlace `noreturnfeedback`, default off) The no-return verdicts a library
+//! name brings, fed back into the propagation.
 //!
 //! `noreturn_propagate` runs beside the naming consumers of the same Listing
 //! (`syscallwrappers`, `flirt`, `fid`), and a name they give only flags its

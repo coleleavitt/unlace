@@ -2194,6 +2194,10 @@ pub fn run_listing_consumers_replaying_observed(
             .unlace_options
             .get::<unlace_decomp::analysisgates::NoreturnPropagate>()
             .0
+        && arch
+            .unlace_options
+            .get::<unlace_decomp::analysisgates::Noreturnfeedback>()
+            .0
     {
         crate::noreturn_propagate::feedback::pending(listing, &out)
     } else {

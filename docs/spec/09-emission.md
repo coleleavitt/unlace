@@ -845,6 +845,17 @@ value already extends the way that type does
 case labels already follow the selector's type. Only output languages with C's
 integer promotion get the cast. This is a correctness fix with no option.
 
+**Case labels of an enum selector.** Upstream `emitSwitchCase` pushes each
+label through `pushConstant` with `getSwitchType()`, the read-facing type of
+the `BRANCHIND`'s selector, so an enum selector's labels print as its names;
+the port printed every label as a number. A C switch whose selector is an
+enum, and whose table is not a lowered one (whose labels are not the
+selector's values), now prints a label the enum names exactly as that name
+(`switch(*self) { case meaningGuess:`), through `push_enum_constant_ir`, and
+any other label as before (`printc/switch.rs (switch_enum_selector)`). A
+DWARF enum and a Swift payload-less enum (chapter 01) are the selectors that
+reach it.
+
 **A narrow equality of mixed sign (unlace).** An `INT_EQUAL` or `INT_NOTEQUAL`
 of operands narrower than `int` compares their bytes, but C promotes each side
 to `int` by the sign of its own type before it compares. The upstream rule casts

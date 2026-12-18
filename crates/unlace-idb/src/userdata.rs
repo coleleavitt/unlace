@@ -108,7 +108,11 @@ pub enum VarLocation {
 pub struct UserVariable {
     pub location: VarLocation,
     /// Where the variable is defined: the function's entry minus one for an argument.
+    /// Hex-Rays records the definition by an instruction itself or one byte into it.
     pub definition: u64,
+    /// The start of the instruction holding [`Self::definition`] (itself where the
+    /// database has no item there).
+    pub instruction: u64,
     pub name: String,
     /// Its type string, when one was set.
     pub type_bytes: Vec<u8>,
@@ -321,6 +325,21 @@ impl Walk<'_> {
         out
     }
 
+    /// The start of the item holding `address`: back over its tail bytes, at most
+    /// the longest instruction.
+    fn item_head(&self, address: u64) -> u64 {
+        let mut head = address;
+        while address - head < 16 && self.bytes.flags(head).is_some_and(|f| f.is_tail()) && head > 0
+        {
+            head -= 1;
+        }
+        if self.bytes.flags(head).is_some_and(|f| f.is_tail()) {
+            address
+        } else {
+            head
+        }
+    }
+
     /// The Hex-Rays user data of the function at `start`; each blob that does not
     /// parse is left out and reported.
     pub(crate) fn hexrays(&self, start: u64) -> (HexRays, Vec<String>) {
@@ -353,6 +372,9 @@ impl Walk<'_> {
             (hx.variables, hx.maps, hx.stack_delta) = read_variables(b, start, wide)?;
             Ok(())
         });
+        for v in &mut hx.variables {
+            v.instruction = self.item_head(v.definition);
+        }
         read(b'c', "comments", &mut |b| {
             hx.comments = read_comments(b, start, wide)?;
             Ok(())
@@ -571,6 +593,7 @@ fn read_variables(
         out.push(UserVariable {
             location,
             definition,
+            instruction: definition,
             name,
             type_bytes,
             comment,

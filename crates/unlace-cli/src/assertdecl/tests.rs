@@ -550,3 +550,16 @@ fn a_missing_file_is_an_error_naming_the_path() {
         "got {err:?}"
     );
 }
+
+/// An `--addr` run selects its function by entry, and a directive qualified with
+/// that entry (`unlace idb` spells every function so) binds to it, however the
+/// address is spelled; one naming another entry, or a name, still does not.
+#[test]
+fn an_address_qualifier_binds_to_the_function_selected_by_address() {
+    let d = one("format 0x401a40::0x401ad4 hex");
+    assert!(console_form(&d, Some("0x401a40")).is_ok());
+    assert!(console_form(&d, Some("0x0000401A40")).is_ok());
+    assert!(console_form(&d, Some("0x401a50")).is_err());
+    assert!(console_form(&one("name main::v2 x"), Some("0x401a40")).is_err());
+    assert!(console_form(&d, None).is_err());
+}

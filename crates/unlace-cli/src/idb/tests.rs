@@ -612,7 +612,7 @@ fn hexrays_edits_become_exact_directives() {
     assert!(
         k.directives
             .iter()
-            .any(|d| d.starts_with("callproto 0x4026c0::0x4026dd int f(")),
+            .any(|d| d == "callproto 0x4026c0::0x4026dd int __fastcall f(int a, char *b)"),
         "{:?}",
         k.directives
     );
@@ -691,21 +691,35 @@ fn usercall_prototypes_keep_their_locations() {
 }
 
 /// A Hex-Rays variable edit lands on the local it is keyed by: its storage and the
-/// instruction that defines it.
+/// instruction that defines it. Hex-Rays records `hx_first` one byte into the
+/// `xor r14d, r14d` at 0x401a44 that defines it; the key names the instruction.
+/// The name is stated on its own too, so it holds when unlace refuses the type.
 #[test]
 fn hexrays_variables_are_keyed_by_storage() {
     let db = open(ANNOTATED, false).expect("the fixture opens");
+    let main = db
+        .functions
+        .iter()
+        .find(|f| f.start == 0x401a40)
+        .expect("main");
+    let v = &main.hexrays.variables[0];
+    assert_eq!((v.definition, v.instruction), (0x401a45, 0x401a44));
     let k = knowledge(&db, ALL);
     let has = |d: &str| k.directives.iter().any(|x| x == d);
+    let at = |d: &str| k.directives.iter().position(|x| x == d);
     assert!(
-        has("type 0x401a40::0x401a45@%R14 long long hx_first"),
+        has("type 0x401a40::0x401a44@%R14 long long hx_first"),
         "{:?}",
         k.directives
             .iter()
             .filter(|d| d.starts_with("type ") || d.starts_with("name "))
             .collect::<Vec<_>>()
     );
-    assert!(has("comment 0x401a45 hx_first: hx comment on a variable"));
+    assert!(
+        at("name 0x401a40::0x401a44@%R14 hx_first")
+            < at("type 0x401a40::0x401a44@%R14 long long hx_first")
+    );
+    assert!(has("comment 0x401a44 hx_first: hx comment on a variable"));
     for d in k.directives.iter().filter(|d| d.starts_with("type ")) {
         unlace_console::assertsyntax::parse_directive(d).unwrap_or_else(|e| panic!("{d}: {e}"));
     }
@@ -741,4 +755,80 @@ fn frame_members_become_stack_locals() {
     for d in k.directives.iter().filter(|d| d.starts_with("stack ")) {
         unlace_console::assertsyntax::parse_directive(d).unwrap_or_else(|e| panic!("{d}: {e}"));
     }
+}
+
+/// A Hex-Rays variable's storage is spelled at its own width: the register of that
+/// width, and a stack slot of that size, or none when its type does not say.
+#[test]
+fn variable_storage_has_the_variables_width() {
+    let db = open(ANNOTATED, false).expect("the fixture opens");
+    let main = db
+        .functions
+        .iter()
+        .find(|f| f.start == 0x401a40)
+        .expect("main");
+    let r14 = &main.hexrays.variables[0].location;
+    assert_eq!(
+        variable_storage(&db, main, 0, r14, Some(8)).as_deref(),
+        Some("%R14")
+    );
+    assert_eq!(
+        variable_storage(&db, main, 0, r14, Some(4)).as_deref(),
+        Some("%R14D")
+    );
+    assert_eq!(
+        variable_storage(&db, main, 0, r14, None).as_deref(),
+        Some("%R14")
+    );
+    let frame = (main.frame.locals + main.frame.saved) as i64;
+    let slot = unlace_idb::VarLocation::Stack(frame - 0xc8);
+    assert_eq!(
+        variable_storage(&db, main, 0, &slot, Some(144)).as_deref(),
+        Some("[stack,-0xc8,144]")
+    );
+    assert_eq!(
+        variable_storage(&db, main, 0, &slot, None).as_deref(),
+        Some("[stack,-0xc8]")
+    );
+}
+
+/// Hex-Rays reapplies its saved offsets against the delta it computes at each
+/// decompile, so a saved delta that puts the variables off the frame's members is
+/// stale and none is used; one that puts them on the members is kept.
+#[test]
+fn a_stale_hexrays_delta_is_replaced_by_the_frames() {
+    let db = open(ANNOTATED, false).expect("the fixture opens");
+    let mut main = db
+        .functions
+        .iter()
+        .find(|f| f.start == 0x401a40)
+        .expect("main")
+        .clone();
+    let t = main.frame.type_info.clone().expect("an IDA 9 frame");
+    let sizes = unlace_idb::Sizes {
+        int: 4,
+        bool: 1,
+        enumeration: 4,
+        pointer: 8,
+    };
+    let starts: Vec<i64> = unlace_idb::frame_members(&t.type_bytes, &t.fields, sizes, true)
+        .expect("members")
+        .iter()
+        .filter(|m| !m.special)
+        .map(|m| m.offset as i64)
+        .collect();
+    let variable = |hx: i64| unlace_idb::UserVariable {
+        location: unlace_idb::VarLocation::Stack(hx),
+        definition: 0x401a50,
+        instruction: 0x401a50,
+        name: String::new(),
+        type_bytes: Vec::new(),
+        comment: String::new(),
+        flags: 0,
+    };
+    main.hexrays.variables = starts.iter().take(3).map(|&s| variable(s)).collect();
+    main.hexrays.stack_delta = 8;
+    assert_eq!(hexrays_delta(&db, &main), 0);
+    main.hexrays.variables = starts.iter().take(3).map(|&s| variable(s + 8)).collect();
+    assert_eq!(hexrays_delta(&db, &main), 8);
 }

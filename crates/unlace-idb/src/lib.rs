@@ -37,7 +37,7 @@ pub use records::{
     RecordErrors, Records, RegVarRow, SegmentRow, StringRow, XrefRow,
 };
 pub use registers::{micro_register, register_name};
-pub use typestring::{FrameMember, Sizes, UserCallType, Width, frame_members, usercall};
+pub use typestring::{FrameMember, Sizes, UserCallType, Width, frame_members, usercall, width};
 pub use userdata::{
     DataItem, Frame, HexRays, OperandForm, Patch, RegVar, UserCall, UserComment, UserNumber,
     UserVariable, VarLocation,

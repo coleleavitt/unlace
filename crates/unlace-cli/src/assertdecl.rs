@@ -104,14 +104,24 @@ pub(crate) struct ConsoleForm {
 }
 
 /// The function a directive names, when that is NOT the function this run
-/// selected.  `target` is `None` for an `--addr` run, where the CLI does not
-/// know the selected function's name until the script has run.
+/// selected.  `target` is the selected function's name, or its `0x` entry for an
+/// `--addr` run, where the CLI does not know the name until the script has run;
+/// a qualifier matches it spelled the same way (`0x401a40::` an `--addr 401a40`
+/// run), and `None` matches nothing.
 fn names_another(func: &Option<String>, target: Option<&str>) -> Option<String> {
     let f = func.as_deref()?;
     match target {
-        Some(t) if t == f => None,
+        Some(t) if t == f || address(t).is_some_and(|a| address(f) == Some(a)) => None,
         _ => Some(f.to_string()),
     }
+}
+
+/// The address a `0x` qualifier spells.
+fn address(func: &str) -> Option<u64> {
+    let digits = func
+        .strip_prefix("0x")
+        .or_else(|| func.strip_prefix("0X"))?;
+    u64::from_str_radix(digits, 16).ok()
 }
 
 /// A qualified directive that cannot bind: it names a function this run did not

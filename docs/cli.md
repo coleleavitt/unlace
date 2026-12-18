@@ -608,13 +608,13 @@ One directive per `--assert`, keyed by intent rather than by phase:
 | `prototype <func> <C declaration>` | the signature of `<func>` — a name or an entry address (parameter names and calling convention included) |
 | `param [<func>::]<i> <storage> <C typedecl>` | the storage and type of one input |
 | `return [<func>::]<storage> <C typedecl>` | the storage and type of the return value |
-| `name [<func>::]<symbol> <newname>` | rename a local. For `name`, `type` and `isolate`, `<symbol>` may also be `<addr>@<storage>`: the local with an instance in that storage written by the instruction at `<addr>` (the key `split` takes; in-process surfaces, not the console script) |
+| `name [<func>::]<symbol> <newname>` | rename a local. For `name`, `type` and `isolate`, `<symbol>` may also be `<addr>@<storage>`: the local with an instance in that storage written by the instruction at `<addr>` (the key `split` takes; in-process surfaces, not the console script). A key one byte into its instruction (Hex-Rays' spelling), a write simplification removed, and a stack key inside a structure still find the local (spec chapter 06, §6.6) |
 | `type [<func>::]<symbol> <C type>` | retype a local |
 | `format [<func>::]<addr> hex\|dec\|oct\|bin\|char [<value>]` | the form the constant read by the instruction at `<addr>` is printed in |
 | `isolate [<func>::]<symbol>` | this local is its own variable: it is not merged with another |
 | `typedef <C declaration>` | intern a `struct`/`union`/`enum`/`typedef` so `type` can name it |
 | `data <addr> <C typedeclaration>` | a named, typed global at an address |
-| `stack <func>::<offset> <C typedeclaration>` | a named, typed local of `<func>` at this offset from the stack pointer at its entry (`stack main::-0x178 char *saved_ptr`; the offset is hex with `0x`, else decimal). Each decompile of the function seeds it as a name- and type-locked stack symbol, as a DWARF local is. Not stored in a project file yet |
+| `stack <func>::<offset> <C typedeclaration>` | a named, typed local of `<func>` at this offset from the stack pointer at its entry (`stack main::-0x178 char *saved_ptr`; the offset is hex with `0x`, else decimal). Each decompile of the function seeds it as a name- and type-locked stack symbol, as a DWARF local is. When the slot was promoted into registers, the variable holding its value takes the name; a slot no variable (or several) holds is rejected with the reason. Not stored in a project file yet |
 | `comment [<func>::]<addr> <text>` | a comment rendered into the C at that instruction |
 | `flow [<func>::]<addr> branch\|call\|callreturn\|return` | the flow out of this instruction is not what unlace decided |
 | `callee [<func>::]<callsite> <name\|address>` | the indirect call at this instruction goes to this function |
@@ -624,7 +624,7 @@ One directive per `--assert`, keyed by intent rather than by phase:
 | `volatile <addr>+<size>` | device memory: every access is a real access |
 | `bytes <addr> <hex\|@FILE>` | the bytes mapped here are these, whatever the file holds |
 | `register <name> <hex value> [<addr>+<size>]` | the register holds this value on entry to code in the range (everywhere without one), a tracked register as a processor spec's `tracked_set` states it: `register CS 0xf000 0xf0000+0x10000` |
-| `split [<func>::]<addr> <storage>` | the variable at this instruction and storage is kept out of merges (the console runs it as `split local`, before the first decompile). Applied by the merge's isolated-variable test |
+| `split [<func>::]<addr> <storage>` | the variable at this instruction and storage is kept out of merges (the console runs it as `split local`, before the first decompile; the in-process surfaces seed it into the decompile). Applied by the merge's isolated-variable test |
 | `map [<func>::]<symbol> <symbol>` | the first printed local is forced onto the second, after the first decompile (the console runs it as `map local`). The merge keeps its intersection check, so two live variables stay apart |
 | `noprop [<func>::]<addr>` | the definition at this instruction is not copied forward by propagation: `RulePropagateCopy` declines its COPY. Blind-landed; the measured effect is in the PR |
 | `noreturn <func>` | the function (a name or a `0x` entry address) never returns: each caller stops at its calls to it; a function is declared at an entry nothing starts at. Every surface applies it; the console script spells it `function noreturn <func>` |
@@ -6351,13 +6351,20 @@ with another hash is refused unless `--force`.
   have no directive and are listed in `skipped`. `import` lists in `skipped` any directive the
   project file cannot store, which a direct decompile of the database still applies;
 - the analyst's Hex-Rays variable edits on the local Hex-Rays keys them by, its storage and the
-  instruction that defines it (`<func>::<addr>@<storage>`, see `name` above): a retype (with
-  the new name) as `type`, a rename alone as `name`, Hex-Rays' split/no-merge/no-propagate marks
+  instruction that defines it (`<func>::<addr>@<storage>`, see `name` above): a rename as
+  `name`, a retype as `type` (after the `name`, so the name holds where unlace gives the
+  variable another width and refuses the type), Hex-Rays' split/no-merge/no-propagate marks
   as `split`/`isolate`/`noprop`, and a variable comment as `comment <def> <name>: <text>`.
-  Registers are Hex-Rays micro-registers, mapped to processor registers on x86 and x86-64 only
-  (`unlace_idb::micro_register`); a stack slot is made relative to the stack pointer at entry
-  (Hex-Rays offset − its stack delta − `frsize` − `frregs`). An argument, a merge of two
-  variables, and a location on another processor are listed in `skipped`.
+  `<addr>` is the start of the instruction holding Hex-Rays' definition address, which Hex-Rays
+  records one byte into the instruction for most variables (read from the database's item
+  flags). Registers are Hex-Rays micro-registers, mapped to processor registers of the
+  variable's width on x86 and x86-64 only (`unlace_idb::micro_register`); a stack slot is made
+  relative to the stack pointer at entry (Hex-Rays offset − its stack delta − `frsize` −
+  `frregs`) and carries the variable's width when its type gives one (`[stack,-0xc8]` when
+  not). Hex-Rays recomputes the stack delta at each decompile, so the one saved with the edits
+  can be stale; with an IDA 9 frame, the delta of the saved one and none that puts more of the
+  variables on frame members is used. An argument, a merge of two variables, and a location on
+  another processor are listed in `skipped`.
 
 Hex-Rays keeps each function's user data on a netnode of its own, named by altval 2 of the
 function's address netnode (`.research/ida-internals/idb-user-data.md`); `unlace-idb` reads its

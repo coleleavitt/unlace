@@ -307,6 +307,7 @@ impl Body {
             | Body::Split { func, .. }
             | Body::Map { func, .. }
             | Body::NoProp { func, .. } => func.as_deref(),
+            Body::Stack { func, .. } => Some(func.as_str()),
             _ => None,
         }
     }
@@ -392,16 +393,27 @@ impl Directive {
     }
 }
 
-/// Does this directive bind to the function named `name`?
+/// Does this directive bind to the function named `name`, entered at `entry`?
 ///
 /// A qualified directive binds only to the function it names.  An unqualified
 /// one binds to the single function under decompile, which is why `single` (the
 /// run selected exactly one function) is required for it: see the module docs.
-fn binds_to(body: &Body, name: &str, single: bool) -> bool {
+/// The qualifier is the function's name or its `0x` entry address, which is how
+/// `unlace idb` spells every function (`0x401a40::0x401ad4`).
+fn binds_to(prog: &ConsoleProgram, body: &Body, name: &str, entry: &Address, single: bool) -> bool {
     match body.qualifier() {
-        Some(func) => func == name,
+        Some(func) => func == name || qualifier_entry(prog, func).is_some_and(|a| &a == entry),
         None => single,
     }
+}
+
+/// The entry address a `0x` qualifier spells.
+fn qualifier_entry(prog: &ConsoleProgram, func: &str) -> Option<Address> {
+    let digits = func
+        .strip_prefix("0x")
+        .or_else(|| func.strip_prefix("0X"))?;
+    let vma = u64::from_str_radix(digits, 16).ok()?;
+    code_addr(prog, vma).ok()
 }
 
 /// The console-side data organisation of the loaded program.
@@ -531,10 +543,19 @@ pub fn apply_program_scoped(prog: &mut ConsoleProgram) {
     let _load = prog.arch().load_scope();
     let directives = prog.assertions().to_vec();
     // Function declarations first: a directive that names a function (`noreturn
-    // die`) may come before the `function <addr>=die` that declares it.
+    // die`) may come before the `function <addr>=die` that declares it. Then the
+    // type definitions, which every declaration after them may use.
     let mut order: Vec<usize> = (0..directives.len()).collect();
-    order.sort_by_key(|&i| !matches!(directives[i].body, Body::Function { .. }));
+    order.sort_by_key(|&i| match directives[i].body {
+        Body::Function { .. } => 0,
+        Body::Typedef { .. } => 1,
+        _ => 2,
+    });
+    let mut retry: Vec<usize> = Vec::new();
     for i in order {
+        if !retry.is_empty() && !matches!(directives[i].body, Body::Typedef { .. }) {
+            retry_typedefs(prog, &directives, &mut retry);
+        }
         let directive = &directives[i];
         // A QUALIFIED `param`/`return` is a statement about the named function's
         // prototype and holds whether or not this run decompiles it, so it is
@@ -563,10 +584,42 @@ pub fn apply_program_scoped(prog: &mut ConsoleProgram) {
         }
         let outcome = match apply_one_program_scoped(prog, &directive.body) {
             Ok(()) => directive.applied(),
-            Err(detail) => directive.rejected(detail),
+            Err(detail) => {
+                if matches!(directive.body, Body::Typedef { .. })
+                    && detail.contains("incomplete by-value type")
+                {
+                    retry.push(i);
+                }
+                directive.rejected(detail)
+            }
         };
         prog.set_assertion_outcome(i, outcome);
     }
+    retry_typedefs(prog, &directives, &mut retry);
+}
+
+/// A type that holds another by value can only be defined after it, and a header
+/// or a database lists its types in its own order: retry the rejected
+/// definitions in `retry` until a pass defines none. Each one that takes is
+/// recorded applied; `retry` is left empty.
+fn retry_typedefs(prog: &mut ConsoleProgram, directives: &[Directive], retry: &mut Vec<usize>) {
+    loop {
+        let before = retry.len();
+        retry.retain(|&i| {
+            let directive = &directives[i];
+            match apply_one_program_scoped(prog, &directive.body) {
+                Ok(()) => {
+                    prog.set_assertion_outcome(i, directive.applied());
+                    false
+                }
+                Err(_) => true,
+            }
+        });
+        if retry.is_empty() || retry.len() == before {
+            break;
+        }
+    }
+    retry.clear();
 }
 
 fn apply_one_program_scoped(prog: &mut ConsoleProgram, body: &Body) -> Result<(), String> {
@@ -1237,6 +1290,9 @@ pub struct FunctionSeed {
     /// `noprop` facts: the instruction addresses whose definition is not copied
     /// forward, carried to the drive as `PriorNames::noprop`.
     pub noprop: Vec<Address>,
+    /// `split` facts: each instance (storage, defining instruction) kept out of
+    /// merges, carried to the drive as `PriorNames::splits`.
+    pub splits: Vec<(Address, Address)>,
 }
 
 /// Build the [`FunctionSeed`] for the function `name` entered at `entry`, and
@@ -1265,7 +1321,7 @@ pub fn function_seed(
         if directive.body.cross_function_prototype().is_some() {
             continue;
         }
-        if !binds_to(&directive.body, name, single) {
+        if !binds_to(prog, &directive.body, name, entry, single) {
             continue;
         }
         let outcome = match seed_one(prog, &directive.body, name, entry, &mut seed) {
@@ -1280,8 +1336,9 @@ pub fn function_seed(
     {
         let outcomes = prog.assertion_outcomes();
         let applied = |i: usize| outcomes.get(i).is_some_and(|o| o.status == "applied");
-        for i in restated_call_prototypes(&directives, applied, |d| binds_to(&d.body, name, single))
-        {
+        for i in restated_call_prototypes(&directives, applied, |d| {
+            binds_to(prog, &d.body, name, entry, single)
+        }) {
             prog.set_assertion_outcome(i, restated(&directives[i]));
         }
     }
@@ -1339,7 +1396,7 @@ pub fn record_rejected_flow_overrides(
         let Body::Flow { addr, kind, .. } = &directive.body else {
             continue;
         };
-        if !binds_to(&directive.body, name, single) {
+        if !binds_to(prog, &directive.body, name, fd.get_address(), single) {
             continue;
         }
         let type_ = unlace_decomp::overrides::Override::string_to_type(kind.as_bytes());
@@ -1374,14 +1431,19 @@ pub fn record_rejected_callee_overrides(
     let directives = prog.assertions().to_vec();
     let outcomes = prog.assertion_outcomes();
     let applied = |i: usize| outcomes.get(i).is_some_and(|o| o.status == "applied");
-    let binds = |d: &Directive| binds_to(&d.body, name, single);
-    let restated = restated_callees(&directives, applied, binds);
+    let bound: Vec<bool> = directives
+        .iter()
+        .map(|d| binds_to(prog, &d.body, name, fd.get_address(), single))
+        .collect();
+    let restated = restated_callees(&directives, applied, |d| {
+        binds_to(prog, &d.body, name, fd.get_address(), single)
+    });
     let refused = fd.unlace_rejected_callee_overrides();
     for (i, directive) in directives.iter().enumerate() {
         let Body::Callee { addr, .. } = &directive.body else {
             continue;
         };
-        if !applied(i) || !binds(directive) {
+        if !applied(i) || !bound[i] {
             continue;
         }
         let outcome = if restated.contains(&i) {
@@ -1446,7 +1508,7 @@ pub fn record_unbound_call_prototypes(
         let Body::CallProto { addr, .. } = &directive.body else {
             continue;
         };
-        if !binds_to(&directive.body, name, single)
+        if !binds_to(prog, &directive.body, name, fd.get_address(), single)
             || prog
                 .assertion_outcomes()
                 .get(i)
@@ -1563,19 +1625,25 @@ fn seed_one(
             seed.noprop.push(at);
             Ok(())
         }
-        Body::Split { .. } | Body::Map { .. } => {
-            Err("split and map are applied by the console decompile command, not the project batch path".into())
+        Body::Split { addr, storage, .. } => {
+            let at = code_addr(prog, *addr)?;
+            seed.splits.push((parse_storage(prog, storage)?, at));
+            Ok(())
         }
+        Body::Map { .. } => Err(
+            "map is applied by the console decompile command, not the project batch path".into(),
+        ),
         _ => Err("internal: not a function-scoped directive".into()),
     }
 }
 
 /// Are there symbol-scoped directives bound to `name`?  The second decompile
 /// pass exists only for these, so every run without one keeps its current cost.
-pub fn has_symbol_scoped(prog: &ConsoleProgram, name: &str, single: bool) -> bool {
-    prog.assertions()
-        .iter()
-        .any(|d| d.body.is_symbol_scoped() && binds_to(&d.body, name, single))
+pub fn has_symbol_scoped(prog: &ConsoleProgram, name: &str, entry: &Address, single: bool) -> bool {
+    prog.assertions().iter().any(|d| {
+        (d.body.is_symbol_scoped() || matches!(d.body, Body::Stack { .. }))
+            && binds_to(prog, &d.body, name, entry, single)
+    })
 }
 
 /// Apply the symbol-scoped directives (`name`, `type`) to the first pass's
@@ -1599,14 +1667,47 @@ pub fn apply_symbol_scoped(
 ) -> Option<Vec<Expected>> {
     let _load = prog.arch().load_scope();
     let directives = prog.assertions().to_vec();
+    let entry = fd.get_address().clone();
     let mut applied_any = false;
     let mut touched: Vec<(
         usize,
         unlace_decomp::database::SymbolId,
         Option<Rc<Datatype>>,
     )> = Vec::new();
-    for (i, directive) in directives.iter().enumerate() {
-        if !directive.body.is_symbol_scoped() || !binds_to(&directive.body, name, single) {
+    // The `stack` directives first: their Symbols were in place before the
+    // decompile, so a rename stated anywhere among the directives comes after them.
+    let is_stack = |d: &Directive| matches!(d.body, Body::Stack { .. });
+    let order: Vec<usize> = (0..directives.len())
+        .filter(|&i| is_stack(&directives[i]))
+        .chain((0..directives.len()).filter(|&i| !is_stack(&directives[i])))
+        .collect();
+    for i in order {
+        let directive = &directives[i];
+        if let Body::Stack { offset, decl, .. } = &directive.body {
+            if !binds_to(prog, &directive.body, name, &entry, single)
+                || prog
+                    .assertion_outcomes()
+                    .get(i)
+                    .is_none_or(|o| o.status != "applied")
+            {
+                continue;
+            }
+            match bind_stack_slot(prog, fd, *offset, decl) {
+                // Linked: nothing to replay, but a later directive may rename it.
+                Ok(StackSlot::Linked(symbol)) => {
+                    touched.extend(symbol.map(|symbol| (i, symbol, None)));
+                }
+                Ok(StackSlot::Promoted(symbol, retype)) => {
+                    applied_any = true;
+                    touched.extend(symbol.map(|symbol| (i, symbol, retype)));
+                }
+                Err(detail) => prog.set_assertion_outcome(i, directive.rejected(detail)),
+            }
+            continue;
+        }
+        if !directive.body.is_symbol_scoped()
+            || !binds_to(prog, &directive.body, name, &entry, single)
+        {
             continue;
         }
         let outcome = match apply_one_symbol_scoped(prog, fd, &directive.body) {
@@ -1619,7 +1720,71 @@ pub fn apply_symbol_scoped(
         };
         prog.set_assertion_outcome(i, outcome);
     }
+    reject_renamed_again(prog, &directives, &touched);
     applied_any.then(|| expected_locals(fd, &touched))
+}
+
+/// A variable keeps the name the last directive on it states: reject each earlier
+/// one that stated another name for it, which names nothing in the output (two
+/// Hex-Rays variables unlace keeps as one, a split it could not make). A later
+/// directive that targets the earlier one's new name (`name fd v9`, `name v9 x`)
+/// continues it rather than replacing it. A `stack` directive named the variable
+/// before the decompile, so it comes before every other one.
+fn reject_renamed_again(
+    prog: &mut ConsoleProgram,
+    directives: &[Directive],
+    touched: &[(
+        usize,
+        unlace_decomp::database::SymbolId,
+        Option<Rc<Datatype>>,
+    )],
+) {
+    let rank = |i: usize| match directives[i].body {
+        Body::Stack { .. } => (0, i),
+        _ => (1, i),
+    };
+    let stated = |i: usize| -> Option<String> {
+        let decl = match &directives[i].body {
+            Body::Name { newname, .. } => return Some(newname.clone()),
+            Body::Type { decl, .. } | Body::Stack { decl, .. } => decl,
+            _ => return None,
+        };
+        crate::grammar::parse_type(decl, prog.arch().types(), data_org(prog))
+            .ok()
+            .map(|(_, name)| name)
+            .filter(|name| !name.is_empty())
+    };
+    let mut last: std::collections::BTreeMap<unlace_decomp::database::SymbolId, (usize, String)> =
+        Default::default();
+    for &(i, symbol, _) in touched {
+        if let Some(name) = stated(i)
+            && last.get(&symbol).is_none_or(|(j, _)| rank(*j) < rank(i))
+        {
+            last.insert(symbol, (i, name));
+        }
+    }
+    let target = |j: usize| match &directives[j].body {
+        Body::Name { symbol, .. } | Body::Type { symbol, .. } => Some(symbol.as_str()),
+        _ => None,
+    };
+    let replaced: Vec<(usize, String)> = touched
+        .iter()
+        .filter_map(|&(i, symbol, _)| {
+            let name = stated(i)?;
+            let (_, kept) = last.get(&symbol)?;
+            let chained = touched.iter().any(|&(j, other, _)| {
+                rank(j) > rank(i) && other == symbol && target(j) == Some(name.as_str())
+            });
+            (&name != kept && !chained).then(|| (i, kept.clone()))
+        })
+        .collect();
+    for (i, kept) in replaced {
+        let outcome = directives[i].rejected(format!(
+            "a later directive names the same variable {kept}: unlace keeps one variable \
+             where this one would be another"
+        ));
+        prog.set_assertion_outcome(i, outcome);
+    }
 }
 
 fn apply_one_symbol_scoped(
@@ -1656,6 +1821,12 @@ fn apply_one_symbol_scoped(
             let (ct, newname) =
                 crate::grammar::parse_type(decl, prog.arch().types(), data_org(prog))
                     .map_err(|e| e.explain().to_string())?;
+            if ct.get_size() <= 0 {
+                return Err(format!(
+                    "{} has no size here: it is declared but not defined",
+                    ct.get_name()
+                ));
+            }
             let applied = crate::hightarget::apply_local(
                 fd,
                 &symbol,
@@ -1685,6 +1856,64 @@ fn apply_one_symbol_scoped(
     }
 }
 
+/// What a `stack` directive's local became after the first pass.
+enum StackSlot {
+    /// The variable in the slot carries the name, through this Symbol.
+    Linked(Option<unlace_decomp::database::SymbolId>),
+    /// The name (and type) went to the variable the slot was promoted into.
+    Promoted(
+        Option<unlace_decomp::database::SymbolId>,
+        Option<Rc<Datatype>>,
+    ),
+}
+
+/// A `stack` local no variable carries after the first pass: give its name (and
+/// type, when the width agrees) to the variable the slot's value was promoted
+/// into (`crate::stackslot`), dropping the slot's Symbol nothing linked.
+fn bind_stack_slot(
+    prog: &ConsoleProgram,
+    fd: &mut Funcdata,
+    offset: i64,
+    decl: &str,
+) -> Result<StackSlot, String> {
+    let (ct, local) = crate::grammar::parse_type(decl, prog.arch().types(), data_org(prog))
+        .map_err(|e| e.explain().to_string())?;
+    let printed = match crate::stackslot::binding(fd, offset, &local) {
+        crate::stackslot::Binding::Linked => {
+            let symbol = crate::stackslot::slot_symbols(fd, offset, &local)
+                .first()
+                .copied();
+            return Ok(StackSlot::Linked(symbol));
+        }
+        crate::stackslot::Binding::Unbound(detail) => return Err(detail),
+        crate::stackslot::Binding::Promoted(printed) => printed,
+    };
+    let orphans = crate::stackslot::slot_symbols(fd, offset, &local);
+    if let Some(lm) = fd.get_scope_local_mut() {
+        for orphan in orphans {
+            lm.remove_symbol(orphan);
+        }
+    }
+    let maxduplicates = unlace_decomp::dynamichashmax::MAX_DUPLICATES;
+    let arch = Some(prog.arch());
+    let symbol = match crate::hightarget::apply_local(
+        fd,
+        &printed,
+        &local,
+        Some(ct.clone()),
+        maxduplicates,
+        arch,
+    ) {
+        Ok(symbol) => (symbol, Some(ct)),
+        // The promoted value is narrower or wider than the declared slot type.
+        Err(_) => (
+            crate::hightarget::apply_local(fd, &printed, &local, None, maxduplicates, arch)?,
+            None,
+        ),
+    };
+    Ok(StackSlot::Promoted(symbol.0, symbol.1))
+}
+
 /// A local named by where it lives rather than by its printed name:
 /// `<addr>@<storage>` (`0x401a45@%RBX`, `0x1308@[stack,-0x6c,4]`) is the variable
 /// with an instance in `<storage>` written by the instruction at `<addr>`, the key a
@@ -1707,8 +1936,11 @@ fn locate_symbol(
         return Ok(None);
     };
     let at = code_addr(prog, vma)?;
-    let storage = parse_storage(prog, storage)?;
-    let high = unlace_decomp::stablenames::high_holding(fd, &(storage, at))
+    let (storage, size) = {
+        let mut s = crate::interface::CommandStream::new(storage);
+        crate::ifacedecomp::parse_machaddr(prog, &mut s, false)?
+    };
+    let high = crate::storagekey::locate(fd, &storage, size, &at)
         .ok_or_else(|| format!("no local has an instance in that storage written at {vma:#x}"))?;
     let name = unlace_decomp::libcnames::shown_number(fd, high)
         .or_else(|| fd.high_bank().get(high).and_then(|h| h.unlace_name()))
@@ -1825,7 +2057,7 @@ pub fn verify_formats(prog: &mut ConsoleProgram, fd: &Funcdata, name: &str, sing
         else {
             continue;
         };
-        if !binds_to(&directive.body, name, single)
+        if !binds_to(prog, &directive.body, name, fd.get_address(), single)
             || prog
                 .assertion_outcomes()
                 .get(i)
@@ -2106,10 +2338,12 @@ pub fn record_split_map_outcomes(
     name: &str,
     single: bool,
     fd: &mut Funcdata,
+    maps: bool,
 ) {
     let directives = prog.assertions().to_vec();
+    let entry = fd.get_address().clone();
     for (i, directive) in directives.iter().enumerate() {
-        if !binds_to(&directive.body, name, single) {
+        if !binds_to(prog, &directive.body, name, &entry, single) {
             continue;
         }
         let outcome = match &directive.body {
@@ -2129,7 +2363,7 @@ pub fn record_split_map_outcomes(
                     (Err(e), _) | (_, Err(e)) => directive.rejected(e),
                 }
             }
-            Body::Map { symbol, target, .. } => {
+            Body::Map { symbol, target, .. } if maps => {
                 let max = unlace_decomp::dynamichashmax::MAX_DUPLICATES;
                 let arch = Some(prog.arch());
                 let from = crate::hightarget::printed_instance_key(fd, symbol, max, arch);

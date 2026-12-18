@@ -41,7 +41,9 @@
 //! and ≥4 chars is accepted) — harmless for real string literals, which all pass.
 //! Recorded in `docs/missing-analyses.md` / `docs/history/analysis-port-log.md`.
 
+pub mod emustrings;
 pub mod panicloc;
+pub mod pcodeemu;
 pub mod ptrslot;
 pub mod strcodelen;
 pub mod stringinv;

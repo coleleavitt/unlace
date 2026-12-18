@@ -28,11 +28,11 @@ python3 -m scripts.oracle ida --corpus /tmp/corpus/corpus.json --out /tmp/ida
 
 # score an unlace build (and the IDA output) into ~/.cache/unlace-quality/oracle/oracle.sqlite
 python3 -m scripts.oracle run --corpus /tmp/corpus/corpus.json --ida /tmp/ida --label main \
-  --unlace target/release/unlace
+  --unlace target/debug/unlace
 
 # the gate: two labelled runs of unlace, head against base
 python3 -m scripts.oracle run --corpus /tmp/corpus/corpus.json --no-ida --label mine \
-  --unlace ../my-worktree/target/release/unlace
+  --unlace ../my-worktree/target/debug/unlace
 python3 -m scripts.oracle diff main mine        # exit 1 on a regression
 
 # unlace vs IDA; --write-summary refreshes tests/oracle/summary.toml

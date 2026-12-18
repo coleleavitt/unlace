@@ -5,7 +5,7 @@ The capture is the JSON array the catalog emits (one object per settable, no `cu
 when no program is loaded). The TOML form has one `[[option]]` table per entry and one key per
 line, so a change to one option's catalog text is a line-level diff instead of a 1 MB line.
 
-    target/release/decomp_dbg ... 'phase catalog' > cap.json   (see catalog_bytecompat.rs)
+    target/debug/decomp_dbg ... 'phase catalog' > cap.json   (see catalog_bytecompat.rs)
     python3 scripts/catalog_fixture_toml.py cap.json > crates/unlace-decomp/tests/fixtures/phase_catalog.toml
     python3 scripts/catalog_fixture_toml.py --check cap.json crates/unlace-decomp/tests/fixtures/phase_catalog.toml
 

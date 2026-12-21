@@ -8,7 +8,8 @@ docs on demand, don't preload them.
 unlace is an **agent-first decompiler written in Rust**: a decompilation engine and a SLEIGH
 compiler built around an explicit phase model. Its decision points are per-run flippable
 options, so **the LLM control surface is the product**. It began as a port of Ghidra's
-decompiler (Apache-2.0, see `LICENSE`/`NOTICE`) and has its own defaults now.
+decompiler (Apache-2.0 upstream, see `NOTICE`) and has its own defaults now.
+The repo itself is MIT + NO CLAUDE (MITNC-1.0); see `LICENSE`/`NOTICE`.
 
 ## Repos and branches
 - **`coleleavitt/unlace`** (remote `origin`) is the only upstream. PRs, issues and labels go

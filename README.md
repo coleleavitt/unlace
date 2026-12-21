@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/coleleavitt/unlace/actions/workflows/tests.yml"><img src="https://github.com/coleleavitt/unlace/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT%2BNO--CLAUDE-blue.svg" alt="License: MIT + NO CLAUDE (MITNC-1.0)"></a>
 </p>
 
 Unlace exposes the decisions inside the decompiler as named options that an agent (or a person)
@@ -67,7 +67,7 @@ gate ([docs/oracle.md](docs/oracle.md)).
 
 ## License
 
-Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Unlace builds on Kuna by Zion Basque
+MIT + NO CLAUDE (MITNC-1.0); see [LICENSE](LICENSE) and [NOTICE](NOTICE). Unlace builds on Kuna by Zion Basque
 and contributors, whose work is sponsored by the
 [Air Force Research Lab](https://www.afrl.af.mil/), [Metalware](https://www.metalware.com/) and
 the Department of Defense, and on Ghidra by the NSA.
